@@ -21,14 +21,20 @@ Scripts/amplicon_16s/
   analyze_genus.py             ← diversity, PERMANOVA, differential abundance, ML baseline → HTML report
   merge_genus_tables.py        ← combine finished datasets into one matrix (paper's genus filter)
   compare_with_results.py      ← check that your runs are identical to the committed results/
+Scripts/ml/
+  benchmark_models.py          ← LR, DT, RF, XGBoost, CatBoost; binary and 3-class; nested 5-fold CV
+  study_baseline.py            ← control: predicts the label from the study alone (no microbiome data)
+  paper_style_metrics.py       ← 3-class metrics in the format of the paper's Table 2, per population
 configs/                       ← one YAML per dataset (16 files: PRJNA734525 has two sequencing batches)
 labels/                        ← diagnosis labels you supply for the 3 datasets without labels in NCBI
 envs/
   setup_local.sh               ← one-time install (Linux / macOS / WSL)
   windows/setup_wsl.ps1        ← Windows: creates the Linux environment, then installs
+  ml.yml                       ← conda environment for Scripts/ml/
 docs/16S_PREPROCESSING.md      ← technical reference: steps, options, troubleshooting
 results/<dataset>/full/        ← finished results of all 14 labelled datasets (section 6)
 results/merged/                ← the 14 datasets merged into one matrix (1,635 samples)
+results/ml/                    ← machine-learning benchmark on the merged matrix
 ```
 
 ## Quick start
@@ -386,6 +392,74 @@ Produced on 2026-10-22 by the full run (16 threads, 93 min) and committed in
 Sequencing depth also differs between groups (Kruskal-Wallis p = 0.045), which can
 contribute to the diversity and ML differences. With 93 samples and provisional labels,
 these are exploratory baselines, not validated findings.
+
+## Machine-learning benchmark (merged matrix, 14 datasets)
+
+Five models on the merged matrix (`results/merged/merged_genus_counts_filtered.csv`:
+1,635 labelled samples (AD 778, MCI 170, NC 687) × 348 genera after the paper's filter).
+
+```bash
+mamba env create -f envs/ml.yml          # once
+conda activate ml
+python Scripts/ml/benchmark_models.py --outdir results/ml --sheet results/ml/benchmark_sheet.csv
+python Scripts/ml/study_baseline.py --input results/merged/merged_genus_counts_filtered.csv \
+       --out results/ml/study_baseline_folds.csv
+python Scripts/ml/paper_style_metrics.py --oof results/ml/benchmark_oof_predictions.csv \
+       --out results/ml/paper_style_metrics.csv
+```
+
+The benchmark took 25 minutes on 16 threads; the other two scripts take less than a minute.
+
+How the models are trained and tested:
+
+* **Features:** each sample's genus counts → relative abundance → log10(x + 10⁻⁶); standardised for LR only.
+* **Outer CV:** stratified 5-fold, with strata = diagnosis × dataset so every fold contains every
+  study; seed 42; the same folds for every model.
+* **Tuning:** grid search with an inner 3-fold CV on the training folds only (AUROC), so test
+  samples are never used for training or tuning. The grids are in `benchmark_provenance.json` and
+  the chosen values in `benchmark_best_params.json`.
+* **Class weights** are balanced in every model.
+* **Metrics:** binary (AD+MCI = positive vs NC): precision, recall and F1 of the positive class.
+  3-class: macro averages, and AUROC is macro one-vs-rest (so balanced accuracy = macro recall).
+
+Results (mean ± SD over the 5 outer folds):
+
+| Model | Binary bal. acc | Binary F1 | Binary AUROC | 3-class bal. acc | 3-class F1 | 3-class AUROC |
+|---|---|---|---|---|---|---|
+| LR | 0.678 ± 0.028 | 0.703 ± 0.023 | 0.735 ± 0.037 | 0.613 ± 0.058 | 0.573 ± 0.039 | 0.780 ± 0.021 |
+| DT | 0.624 ± 0.018 | 0.676 ± 0.013 | 0.671 ± 0.024 | 0.508 ± 0.028 | 0.469 ± 0.039 | 0.688 ± 0.029 |
+| RF | 0.728 ± 0.014 | 0.766 ± 0.018 | 0.843 ± 0.009 | 0.562 ± 0.009 | 0.571 ± 0.013 | 0.855 ± 0.012 |
+| XGBoost | **0.753 ± 0.007** | **0.796 ± 0.008** | **0.847 ± 0.009** | 0.576 ± 0.011 | 0.587 ± 0.015 | **0.861 ± 0.012** |
+| CatBoost | 0.735 ± 0.021 | 0.779 ± 0.021 | 0.839 ± 0.009 | 0.581 ± 0.030 | **0.590 ± 0.035** | 0.853 ± 0.016 |
+| *Study only (control)* | *0.583* | *0.668* | *0.615* | *0.579* | *0.508* | *0.722* |
+
+All six metrics per task are in [`results/ml/benchmark_sheet.csv`](results/ml/benchmark_sheet.csv)
+and per fold in `benchmark_folds.csv`; every sample's out-of-fold prediction is in
+`benchmark_oof_predictions.csv`.
+
+**Read with care.** The control row predicts the label from the study a sample comes from, with no
+microbiome data. For the binary task the models are far above it (AUROC 0.84 vs 0.62), but for
+3-class the study alone already reaches balanced accuracy 0.58 and AUROC 0.72, because MCI
+samples come from only 4 studies. Part of the 3-class performance is therefore recognising the
+study, not the disease.
+
+**Comparison with Wang et al. 2026, Table 2** (3-class, macro; `paper_style_metrics.csv`):
+
+| | Sens | Spec | PPV | NPV | F1 | AUC (95% CI) |
+|---|---|---|---|---|---|---|
+| Paper RF (N = 1,700) | 0.705 | 0.728 | 0.545 | 0.840 | 0.575 | 0.773 (0.754–0.794) |
+| This repo, RF (N = 1,635) | 0.562 | 0.819 | 0.629 | 0.828 | 0.570 | 0.854 (0.839–0.869) |
+| Paper XGBoost | 0.672 | 0.721 | 0.518 | 0.808 | 0.549 | 0.744 (0.725–0.765) |
+| This repo, XGBoost | 0.576 | 0.824 | 0.624 | 0.831 | 0.587 | 0.860 (0.845–0.875) |
+
+By population (RF AUC, paper vs this repo): Chinese 0.826 vs 0.909, Turkish + Kazakh 0.770 vs 0.703,
+American + Canadian 0.628 vs 0.675. The two are not directly comparable:
+* the paper removed between-study differences with MMUPHin, which this benchmark does not do;
+* the paper used 35 genera selected by 7 differential-abundance methods on all samples, while this
+  benchmark uses all 348 genera;
+* the paper trained a separate model per population, while this benchmark trains one model on all
+  samples and scores each population;
+* PRJNA611839 (65 samples) has no labels here yet.
 
 ## 7. Adding a new dataset
 
