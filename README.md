@@ -9,6 +9,9 @@ impairment (MCI) and normal controls (NC) used by Wang et al. 2026 (*mSystems* 1
 SRA Toolkit → FIGARO → DADA2 (QIIME 2) → VSEARCH against SILVA 138 (99%) → genus tables →
 merged table with the paper's genus filter.
 
+**New here?** Read the [project overview](OVERVIEW.md): what the project does, the results, and how
+they compare with the paper, in plain language.
+
 ---
 
 ## Contents
@@ -20,14 +23,27 @@ Scripts/amplicon_16s/
   preprocess_16s_amplicon.py   ← SRA → QIIME 2 / DADA2 / VSEARCH-SILVA → genus tables
   analyze_genus.py             ← diversity, PERMANOVA, differential abundance, ML baseline → HTML report
   merge_genus_tables.py        ← combine finished datasets into one matrix (paper's genus filter)
+  compare_with_results.py      ← check that your runs are identical to the committed results/
+Scripts/ml/
+  benchmark_models.py          ← LR, DT, RF, XGBoost, CatBoost; binary and 3-class; nested 5-fold CV
+  study_baseline.py            ← control: predicts the label from the study alone (no microbiome data)
+  paper_style_metrics.py       ← 3-class metrics in the format of the paper's Table 2, per population
+  mmuphin_correct.R            ← MMUPHin batch correction + adonis check (paper: MMUPHin 1.20.0)
+  select_genera.R              ← 7 microbiomeMarker methods → candidate genera (paper: 1.4.0)
+  run_paper_method.sh          ← the paper's ML method (A) and a leakage-free version (B), end to end
 configs/                       ← one YAML per dataset (16 files: PRJNA734525 has two sequencing batches)
 labels/                        ← diagnosis labels you supply for the 3 datasets without labels in NCBI
 envs/
   setup_local.sh               ← one-time install (Linux / macOS / WSL)
   windows/setup_wsl.ps1        ← Windows: creates the Linux environment, then installs
+  ml.yml                       ← conda environment for Scripts/ml/ (Python)
+  r_ml.yml                     ← conda environment for the R scripts in Scripts/ml/
 docs/16S_PREPROCESSING.md      ← technical reference: steps, options, troubleshooting
 results/<dataset>/full/        ← finished results of all 14 labelled datasets (section 6)
 results/merged/                ← the 14 datasets merged into one matrix (1,635 samples)
+results/ml/                    ← machine-learning benchmark on the merged matrix (no batch correction)
+results/ml_paper/              ← the paper's method (A) and the leakage-free version (B)
+OVERVIEW.md                    ← plain-language summary of the project, results and paper comparison
 ```
 
 ## Quick start
@@ -48,6 +64,74 @@ Each dataset's results go to `outputs/<dataset>/`. The ML input is
 start without re-running anything: one dataset at
 `results/<dataset>/full/genus/genus_relative_with_provisional_labels.csv`, or all of them at
 `results/merged/merged_genus_relative_filtered.csv` (see [section 6](#6-results)).
+
+---
+
+## Reproduce our results, step by step
+
+The pipeline is deterministic. With the same software (QIIME 2 2026.7, installed by step 2) and
+the same public data, every number comes out **identical** to `results/`, whatever the number
+of CPU cores. The PRJNA496408 results here are identical to an earlier run on Google Colab.
+
+**1. Get the code.** Linux / macOS / WSL: `git clone https://github.com/kabir-ai2bio-lab/microbiome_AI.git`.
+On Windows without git, use **Code → Download ZIP** on GitHub and unzip it.
+
+**2. Install (once, 20–60 min).** Linux / macOS:
+
+```bash
+cd microbiome_AI
+bash envs/setup_local.sh
+```
+
+On Windows, run `powershell -ExecutionPolicy Bypass -File envs\windows\setup_wsl.ps1` in PowerShell
+from the unzipped folder, then open Linux with `wsl -d BiomeFM -u root` and `cd ~/microbiome_AI`
+([details](#windows)). Every command below runs in that Linux shell.
+
+**3. Check the installation (~15 min).**
+
+```bash
+bash Scripts/amplicon_16s/run_end_to_end.sh --dry-run-only
+```
+
+It must end with `REPRODUCIBILITY CHECK PASSED` (3 samples, 71 ASVs, see
+[Verify the installation](#verify-the-installation)). If it does not, stop here: the full runs
+will not match either.
+
+**4. Run one small dataset (~30 min)** and compare it with the committed result:
+
+```bash
+CONFIG=configs/PRJNA801673.yaml bash Scripts/amplicon_16s/run_end_to_end.sh
+source ~/miniforge3/etc/profile.d/conda.sh && conda activate rachis-qiime2-2026.7
+python Scripts/amplicon_16s/compare_with_results.py PRJNA801673
+```
+
+The full run also logs `REPRODUCIBILITY CHECK PASSED` (every config holds the reference ASV and
+read counts), and the comparison prints `PRJNA801673  IDENTICAL`. It checks the samples, labels,
+ASV count, DADA2 reads per sample, and every value of the genus table.
+
+**5. Run all 14 datasets (~63 h on 16 threads, ~90 GB disk)** with the loop in
+[section 4](#all-datasets), inside `tmux` so it survives closing the terminal. Rerunning the same
+command resumes where it stopped. Then merge and compare everything:
+
+```bash
+python Scripts/amplicon_16s/merge_genus_tables.py
+python Scripts/amplicon_16s/compare_with_results.py      # one line per dataset + merged: IDENTICAL
+```
+
+| Run time on 16 threads | Datasets |
+|---|---|
+| under 1 h | PRJNA801673, PRJEB51982, PRJEB86129, PRJNA770746 |
+| 1–3 h | PRJNA690972, PRJNA792014, PRJNA554111, PRJNA496408_figaro |
+| 4–5 h | PRJNA489760, PRJNA734525_batch2, PRJNA633959 |
+| 8–13 h | PRJNA946900, PRJNA734525_batch1, PRJNA811324, PRJNA855571 |
+
+Expect 3–4× longer on a 4-core laptop. Per-step times of our runs are in
+`results/<dataset>/full/step_timings.json`.
+
+**If something differs:** check the QIIME 2 version in the log (`qiime --version` must say 2026.7),
+and the `expected_results_check.json` file in `~/biomefm_runs/<dataset>/cohorts/full/`, which lists
+the numbers that differ. If NCBI ever changes a project's metadata, the pipeline stops at the first
+step with a message about the sample or group counts, so it never silently uses other samples.
 
 ---
 
@@ -88,7 +172,7 @@ its own choice in its header comment.
 | OS | Linux, macOS (Intel or Apple Silicon), or Windows 10/11 (through WSL, set up by the helper script) | Linux |
 | CPU | 4 cores | 8+ cores (every core is used automatically) |
 | RAM | 16 GB | 32 GB |
-| Disk | 30 GB free for one dataset; ~150 GB for all 15 | |
+| Disk | 2–20 GB per dataset (PRJNA946900 is the largest); ~90 GB for all 14 | |
 | Internet | to download the data (NCBI SRA) and the SILVA reference | |
 
 **Run time.** The slowest step is taxonomy assignment (VSEARCH against SILVA), which grows
@@ -174,7 +258,7 @@ assigns taxonomy and writes the genus tables and the analysis report.
 
 ```bash
 for c in PRJNA792014 PRJNA690972 PRJEB51982 PRJNA801673 PRJNA811324 PRJNA554111 PRJNA734525_batch1 PRJNA734525_batch2 \
-         PRJNA489760 PRJNA770746 PRJEB86129 PRJNA855571 PRJNA633959 PRJNA946900; do
+         PRJNA496408_figaro PRJNA489760 PRJNA770746 PRJEB86129 PRJNA855571 PRJNA633959 PRJNA946900; do
   CONFIG=configs/$c.yaml bash Scripts/amplicon_16s/run_end_to_end.sh || echo "FAILED: $c"
 done
 ```
@@ -192,7 +276,7 @@ that have labels, smallest first. Their finished results are already in `results
 ### Merge the datasets into one matrix
 
 ```bash
-conda activate rachis-qiime2-2026.7
+source ~/miniforge3/etc/profile.d/conda.sh && conda activate rachis-qiime2-2026.7
 python Scripts/amplicon_16s/merge_genus_tables.py            # every finished dataset in outputs/
 ```
 
@@ -289,7 +373,7 @@ The analysis report contains:
 To re-run only the analysis on an existing result:
 
 ```bash
-conda activate rachis-qiime2-2026.7
+source ~/miniforge3/etc/profile.d/conda.sh && conda activate rachis-qiime2-2026.7
 python Scripts/amplicon_16s/analyze_genus.py --cohort-dir ~/biomefm_runs/<dataset>/cohorts/full
 ```
 
@@ -317,6 +401,106 @@ Produced on 2026-10-22 by the full run (16 threads, 93 min) and committed in
 Sequencing depth also differs between groups (Kruskal-Wallis p = 0.045), which can
 contribute to the diversity and ML differences. With 93 samples and provisional labels,
 these are exploratory baselines, not validated findings.
+
+## Machine-learning benchmark (merged matrix, 14 datasets)
+
+Five models on the merged matrix (`results/merged/merged_genus_counts_filtered.csv`:
+1,635 labelled samples (AD 778, MCI 170, NC 687) × 348 genera after the paper's filter).
+
+```bash
+mamba env create -f envs/ml.yml          # once
+conda activate ml
+python Scripts/ml/benchmark_models.py --outdir results/ml --sheet results/ml/benchmark_sheet.csv
+python Scripts/ml/study_baseline.py --input results/merged/merged_genus_counts_filtered.csv \
+       --out results/ml/study_baseline_folds.csv
+python Scripts/ml/paper_style_metrics.py --oof results/ml/benchmark_oof_predictions.csv \
+       --out results/ml/paper_style_metrics.csv
+```
+
+The benchmark took 25 minutes on 16 threads; the other two scripts take less than a minute.
+
+How the models are trained and tested:
+
+* **Features:** each sample's genus counts → relative abundance → log10(x + 10⁻⁶); standardised for LR only.
+* **Outer CV:** stratified 5-fold, with strata = diagnosis × dataset so every fold contains every
+  study; seed 42; the same folds for every model.
+* **Tuning:** grid search with an inner 3-fold CV on the training folds only (AUROC), so test
+  samples are never used for training or tuning. The grids are in `benchmark_provenance.json` and
+  the chosen values in `benchmark_best_params.json`.
+* **Class weights** are balanced in every model.
+* **Metrics:** binary (AD+MCI = positive vs NC): precision, recall and F1 of the positive class.
+  3-class: macro averages, and AUROC is macro one-vs-rest (so balanced accuracy = macro recall).
+
+Results (mean ± SD over the 5 outer folds):
+
+| Model | Binary bal. acc | Binary F1 | Binary AUROC | 3-class bal. acc | 3-class F1 | 3-class AUROC |
+|---|---|---|---|---|---|---|
+| LR | 0.678 ± 0.028 | 0.703 ± 0.023 | 0.735 ± 0.037 | 0.613 ± 0.058 | 0.573 ± 0.039 | 0.780 ± 0.021 |
+| DT | 0.624 ± 0.018 | 0.676 ± 0.013 | 0.671 ± 0.024 | 0.508 ± 0.028 | 0.469 ± 0.039 | 0.688 ± 0.029 |
+| RF | 0.728 ± 0.014 | 0.766 ± 0.018 | 0.843 ± 0.009 | 0.562 ± 0.009 | 0.571 ± 0.013 | 0.855 ± 0.012 |
+| XGBoost | **0.753 ± 0.007** | **0.796 ± 0.008** | **0.847 ± 0.009** | 0.576 ± 0.011 | 0.587 ± 0.015 | **0.861 ± 0.012** |
+| CatBoost | 0.735 ± 0.021 | 0.779 ± 0.021 | 0.839 ± 0.009 | 0.581 ± 0.030 | **0.590 ± 0.035** | 0.853 ± 0.016 |
+| *Study only (control)* | *0.583* | *0.668* | *0.615* | *0.579* | *0.508* | *0.722* |
+
+All six metrics per task are in [`results/ml/benchmark_sheet.csv`](results/ml/benchmark_sheet.csv)
+and per fold in `benchmark_folds.csv`; every sample's out-of-fold prediction is in
+`benchmark_oof_predictions.csv`.
+
+**Read with care.** The control row predicts the label from the study a sample comes from, with no
+microbiome data. For the binary task the models are far above it (AUROC 0.84 vs 0.62), but for
+3-class the study alone already reaches balanced accuracy 0.58 and AUROC 0.72, because MCI
+samples come from only 4 studies. Part of the 3-class performance is therefore recognising the
+study, not the disease.
+
+**Comparison with Wang et al. 2026, Table 2** (3-class, macro; `paper_style_metrics.csv`):
+
+| | Sens | Spec | PPV | NPV | F1 | AUC (95% CI) |
+|---|---|---|---|---|---|---|
+| Paper RF (N = 1,700) | 0.705 | 0.728 | 0.545 | 0.840 | 0.575 | 0.773 (0.754–0.794) |
+| This repo, RF (N = 1,635) | 0.562 | 0.819 | 0.629 | 0.828 | 0.570 | 0.854 (0.839–0.869) |
+| Paper XGBoost | 0.672 | 0.721 | 0.518 | 0.808 | 0.549 | 0.744 (0.725–0.765) |
+| This repo, XGBoost | 0.576 | 0.824 | 0.624 | 0.831 | 0.587 | 0.860 (0.845–0.875) |
+
+By population (RF AUC, paper vs this repo): Chinese 0.826 vs 0.909, Turkish + Kazakh 0.770 vs 0.703,
+American + Canadian 0.628 vs 0.675. The two are not directly comparable:
+* the paper removed between-study differences with MMUPHin, which this benchmark does not do;
+* the paper used 35 genera selected by 7 differential-abundance methods on all samples, while this
+  benchmark uses all 348 genera;
+* the paper trained a separate model per population, while this benchmark trains one model on all
+  samples and scores each population;
+* PRJNA611839 (65 samples) has no labels here yet.
+
+### The paper's method: MMUPHin + 7-method genus selection
+
+`Scripts/ml/run_paper_method.sh` adds the paper's two missing steps and runs two versions:
+
+* **A, the paper's method:** MMUPHin 1.20.0 batch correction (study as batch, diagnosis as
+  covariate) and the 7 microbiomeMarker 1.4.0 methods (Kruskal-Wallis, DESeq2, edgeR, voom, LEfSe,
+  metagenomeSeq with the multi-group ZIG model, ANCOM; package defaults) on all samples. The genera
+  found by all 7 methods are the features. Then: overall models, the ≥ 5-methods sensitivity
+  analysis, and one model per population.
+* **B, leakage-free:** MMUPHin without labels, and the 7 methods run again inside each training
+  fold, so test samples never influence the features.
+
+```bash
+mamba env create -f envs/r_ml.yml        # once; then install MMUPHin 1.20.0 as described in the file
+bash Scripts/ml/run_paper_method.sh results/merged/merged_genus_counts_filtered.csv results/ml_paper
+```
+
+It takes about 35 minutes on 16 threads.
+
+| | Paper | A (paper's method) | B (leakage-free) |
+|---|---|---|---|
+| Study R² before → after MMUPHin (adonis, Bray-Curtis) | 19.29% → 7.00% | 18.30% → 4.28% | 18.30% → 3.90% |
+| Genera found by all 7 methods | 35 | 46 | 35–38 per fold |
+| 3-class RF AUC (95% CI) | 0.773 (0.754–0.794) | 0.822 (0.805–0.838) | 0.808 (0.790–0.825) |
+| 3-class XGBoost AUC | 0.744 | 0.825 | 0.802 |
+| 3-class GBM AUC | 0.734 | 0.803 | 0.767 |
+| RF AUC: Chinese / Turkish + Kazakh / American + Canadian | 0.826 / 0.770 / 0.628 | 0.886 / 0.740 / 0.633 | – |
+| ≥ 5 methods: genera, RF AUC | 78, 0.791 | 98, 0.834 | – |
+
+The full tables (all models, both tasks, all metrics) are in `results/ml_paper/`, and the
+comparison is explained in plain language in [OVERVIEW.md](OVERVIEW.md).
 
 ## 7. Adding a new dataset
 

@@ -1,0 +1,15 @@
+# Environment for Scripts/ml/ (the versions used for results/ml/)
+#   mamba env create -f envs/ml.yml   (or: conda env create -f envs/ml.yml)
+#   conda activate ml
+name: ml
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy=2.5.5
+  - pandas=3.1.1
+  - scikit-learn=1.9.1
+  - py-xgboost=3.4.2
+  - catboost=1.2.10
+  - joblib
+  - threadpoolctl

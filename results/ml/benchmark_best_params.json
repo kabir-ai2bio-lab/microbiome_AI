@@ -1,0 +1,216 @@
+{
+ "binary": {
+  "LR": [
+   {
+    "logisticregression__C": 0.01
+   },
+   {
+    "logisticregression__C": 0.01
+   },
+   {
+    "logisticregression__C": 0.01
+   },
+   {
+    "logisticregression__C": 0.01
+   },
+   {
+    "logisticregression__C": 0.01
+   }
+  ],
+  "DT": [
+   {
+    "max_depth": null,
+    "min_samples_leaf": 10
+   },
+   {
+    "max_depth": null,
+    "min_samples_leaf": 10
+   },
+   {
+    "max_depth": null,
+    "min_samples_leaf": 10
+   },
+   {
+    "max_depth": null,
+    "min_samples_leaf": 10
+   },
+   {
+    "max_depth": 8,
+    "min_samples_leaf": 10
+   }
+  ],
+  "RF": [
+   {
+    "max_features": "sqrt",
+    "min_samples_leaf": 1
+   },
+   {
+    "max_features": 0.1,
+    "min_samples_leaf": 1
+   },
+   {
+    "max_features": "sqrt",
+    "min_samples_leaf": 1
+   },
+   {
+    "max_features": "sqrt",
+    "min_samples_leaf": 1
+   },
+   {
+    "max_features": 0.1,
+    "min_samples_leaf": 1
+   }
+  ],
+  "XGBoost": [
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   },
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   },
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   },
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   },
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   }
+  ],
+  "CatBoost": [
+   {
+    "depth": 6,
+    "learning_rate": 0.1
+   },
+   {
+    "depth": 6,
+    "learning_rate": 0.03
+   },
+   {
+    "depth": 6,
+    "learning_rate": 0.03
+   },
+   {
+    "depth": 6,
+    "learning_rate": 0.1
+   },
+   {
+    "depth": 6,
+    "learning_rate": 0.03
+   }
+  ]
+ },
+ "3class": {
+  "LR": [
+   {
+    "logisticregression__C": 0.01
+   },
+   {
+    "logisticregression__C": 0.01
+   },
+   {
+    "logisticregression__C": 0.01
+   },
+   {
+    "logisticregression__C": 0.01
+   },
+   {
+    "logisticregression__C": 0.01
+   }
+  ],
+  "DT": [
+   {
+    "max_depth": null,
+    "min_samples_leaf": 10
+   },
+   {
+    "max_depth": 8,
+    "min_samples_leaf": 10
+   },
+   {
+    "max_depth": 8,
+    "min_samples_leaf": 5
+   },
+   {
+    "max_depth": null,
+    "min_samples_leaf": 10
+   },
+   {
+    "max_depth": 8,
+    "min_samples_leaf": 10
+   }
+  ],
+  "RF": [
+   {
+    "max_features": "sqrt",
+    "min_samples_leaf": 1
+   },
+   {
+    "max_features": "sqrt",
+    "min_samples_leaf": 1
+   },
+   {
+    "max_features": 0.1,
+    "min_samples_leaf": 1
+   },
+   {
+    "max_features": 0.1,
+    "min_samples_leaf": 1
+   },
+   {
+    "max_features": 0.1,
+    "min_samples_leaf": 1
+   }
+  ],
+  "XGBoost": [
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   },
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   },
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   },
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   },
+   {
+    "learning_rate": 0.03,
+    "max_depth": 6
+   }
+  ],
+  "CatBoost": [
+   {
+    "depth": 6,
+    "learning_rate": 0.1
+   },
+   {
+    "depth": 6,
+    "learning_rate": 0.1
+   },
+   {
+    "depth": 6,
+    "learning_rate": 0.03
+   },
+   {
+    "depth": 6,
+    "learning_rate": 0.1
+   },
+   {
+    "depth": 6,
+    "learning_rate": 0.1
+   }
+  ]
+ }
+}
