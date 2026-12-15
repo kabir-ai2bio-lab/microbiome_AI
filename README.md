@@ -9,6 +9,9 @@ impairment (MCI) and normal controls (NC) used by Wang et al. 2026 (*mSystems* 1
 SRA Toolkit → FIGARO → DADA2 (QIIME 2) → VSEARCH against SILVA 138 (99%) → genus tables →
 merged table with the paper's genus filter.
 
+**New here?** Read the [project overview](OVERVIEW.md): what the project does, the results, and how
+they compare with the paper, in plain language.
+
 ---
 
 ## Contents
@@ -25,16 +28,22 @@ Scripts/ml/
   benchmark_models.py          ← LR, DT, RF, XGBoost, CatBoost; binary and 3-class; nested 5-fold CV
   study_baseline.py            ← control: predicts the label from the study alone (no microbiome data)
   paper_style_metrics.py       ← 3-class metrics in the format of the paper's Table 2, per population
+  mmuphin_correct.R            ← MMUPHin batch correction + adonis check (paper: MMUPHin 1.20.0)
+  select_genera.R              ← 7 microbiomeMarker methods → candidate genera (paper: 1.4.0)
+  run_paper_method.sh          ← the paper's ML method (A) and a leakage-free version (B), end to end
 configs/                       ← one YAML per dataset (16 files: PRJNA734525 has two sequencing batches)
 labels/                        ← diagnosis labels you supply for the 3 datasets without labels in NCBI
 envs/
   setup_local.sh               ← one-time install (Linux / macOS / WSL)
   windows/setup_wsl.ps1        ← Windows: creates the Linux environment, then installs
-  ml.yml                       ← conda environment for Scripts/ml/
+  ml.yml                       ← conda environment for Scripts/ml/ (Python)
+  r_ml.yml                     ← conda environment for the R scripts in Scripts/ml/
 docs/16S_PREPROCESSING.md      ← technical reference: steps, options, troubleshooting
 results/<dataset>/full/        ← finished results of all 14 labelled datasets (section 6)
 results/merged/                ← the 14 datasets merged into one matrix (1,635 samples)
-results/ml/                    ← machine-learning benchmark on the merged matrix
+results/ml/                    ← machine-learning benchmark on the merged matrix (no batch correction)
+results/ml_paper/              ← the paper's method (A) and the leakage-free version (B)
+OVERVIEW.md                    ← plain-language summary of the project, results and paper comparison
 ```
 
 ## Quick start
@@ -460,6 +469,38 @@ American + Canadian 0.628 vs 0.675. The two are not directly comparable:
 * the paper trained a separate model per population, while this benchmark trains one model on all
   samples and scores each population;
 * PRJNA611839 (65 samples) has no labels here yet.
+
+### The paper's method: MMUPHin + 7-method genus selection
+
+`Scripts/ml/run_paper_method.sh` adds the paper's two missing steps and runs two versions:
+
+* **A, the paper's method:** MMUPHin 1.20.0 batch correction (study as batch, diagnosis as
+  covariate) and the 7 microbiomeMarker 1.4.0 methods (Kruskal-Wallis, DESeq2, edgeR, voom, LEfSe,
+  metagenomeSeq with the multi-group ZIG model, ANCOM; package defaults) on all samples. The genera
+  found by all 7 methods are the features. Then: overall models, the ≥ 5-methods sensitivity
+  analysis, and one model per population.
+* **B, leakage-free:** MMUPHin without labels, and the 7 methods run again inside each training
+  fold, so test samples never influence the features.
+
+```bash
+mamba env create -f envs/r_ml.yml        # once; then install MMUPHin 1.20.0 as described in the file
+bash Scripts/ml/run_paper_method.sh results/merged/merged_genus_counts_filtered.csv results/ml_paper
+```
+
+It takes about 35 minutes on 16 threads.
+
+| | Paper | A (paper's method) | B (leakage-free) |
+|---|---|---|---|
+| Study R² before → after MMUPHin (adonis, Bray-Curtis) | 19.29% → 7.00% | 18.30% → 4.28% | 18.30% → 3.90% |
+| Genera found by all 7 methods | 35 | 46 | 35–38 per fold |
+| 3-class RF AUC (95% CI) | 0.773 (0.754–0.794) | 0.822 (0.805–0.838) | 0.808 (0.790–0.825) |
+| 3-class XGBoost AUC | 0.744 | 0.825 | 0.802 |
+| 3-class GBM AUC | 0.734 | 0.803 | 0.767 |
+| RF AUC: Chinese / Turkish + Kazakh / American + Canadian | 0.826 / 0.770 / 0.628 | 0.886 / 0.740 / 0.633 | – |
+| ≥ 5 methods: genera, RF AUC | 78, 0.791 | 98, 0.834 | – |
+
+The full tables (all models, both tasks, all metrics) are in `results/ml_paper/`, and the
+comparison is explained in plain language in [OVERVIEW.md](OVERVIEW.md).
 
 ## 7. Adding a new dataset
 

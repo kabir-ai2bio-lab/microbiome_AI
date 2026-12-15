@@ -43,7 +43,7 @@ from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.utils.class_weight import compute_sample_weight
 
 import xgboost
@@ -64,6 +64,13 @@ class BalancedXGB(XGBClassifier):
         return super().fit(X, y, sample_weight=compute_sample_weight("balanced", y), **kw)
 
 
+class BalancedGBM(GradientBoostingClassifier):
+    """Gradient boosting machine (the paper's GBM) with balanced sample weights."""
+
+    def fit(self, X, y, **kw):
+        return super().fit(X, y, sample_weight=compute_sample_weight("balanced", y), **kw)
+
+
 def models_and_grids():
     one = dict(random_state=SEED)
     return {
@@ -74,6 +81,8 @@ def models_and_grids():
                {"max_depth": [3, 5, 8, None], "min_samples_leaf": [1, 5, 10]}),
         "RF": (RandomForestClassifier(n_estimators=500, class_weight="balanced", n_jobs=1, **one),
                {"max_features": ["sqrt", 0.1], "min_samples_leaf": [1, 3]}),
+        "GBM": (BalancedGBM(n_estimators=300, subsample=0.8, **one),
+                {"learning_rate": [0.05, 0.1], "max_depth": [2, 3]}),
         "XGBoost": (BalancedXGB(n_estimators=500, subsample=0.8, colsample_bytree=0.5,
                                 tree_method="hist", n_jobs=1, **one),
                     {"learning_rate": [0.03, 0.1], "max_depth": [3, 6]}),
@@ -108,8 +117,21 @@ def fold_metrics(task, y, pred, proba):
             "AUROC": auc}
 
 
+def selected(path: Path, min_methods: int, genera: list[str]) -> np.ndarray:
+    """Column indices of the genera chosen by >= min_methods methods (select_genera.R output)."""
+    s = pd.read_csv(path)
+    keep = set(s.loc[s["n_methods"] >= min_methods, "genus"])
+    idx = np.array([i for i, g in enumerate(genera) if g in keep])
+    if len(idx) == 0:
+        raise SystemExit(f"{path}: no genus selected by >= {min_methods} methods")
+    return idx
+
+
 def run(args):
     df, X, genera = load(args.input)
+    if args.subset:
+        keep = df["Project"].isin(args.subset.split(",")).to_numpy()
+        df, X = df[keep].reset_index(drop=True), X[keep]
     diag = df["Diagnosis_provisional"].to_numpy()
     tasks = {
         "binary": (np.where(diag == "NC", 0, 1), ["NC", "AD+MCI"]),
@@ -118,21 +140,39 @@ def run(args):
     }
     strata = (df["Diagnosis_provisional"] + "|" + df["Dataset"]).to_numpy()
     outer = list(StratifiedKFold(5, shuffle=True, random_state=SEED).split(X, strata))
-    print(f"{len(df)} samples x {X.shape[1]} genera; "
+    args.outdir.mkdir(parents=True, exist_ok=True)
+    if args.folds_out:
+        f = np.zeros(len(df), int)
+        for k, (_, te) in enumerate(outer):
+            f[te] = k + 1
+        pd.DataFrame({"sample-id": df["sample-id"], "fold": f}).to_csv(args.folds_out, index=False)
+        print(f"folds written to {args.folds_out}")
+        return None
+    # feature columns used in each outer fold
+    if args.fold_features:   # selection made inside each training fold
+        cols = [selected(Path(args.fold_features.format(fold=k + 1)), args.min_methods, genera)
+                for k in range(len(outer))]
+    elif args.features:      # one selection for all folds
+        cols = [selected(args.features, args.min_methods, genera)] * len(outer)
+    else:
+        cols = [np.arange(X.shape[1])] * len(outer)
+    tasks = {t: tasks[t] for t in args.tasks.split(",")}
+    models = {n: v for n, v in models_and_grids().items() if n in args.models.split(",")}
+    print(f"{len(df)} samples; genera per fold {[len(c) for c in cols]}; "
           f"AD {np.sum(diag == 'AD')}, MCI {np.sum(diag == 'MCI')}, NC {np.sum(diag == 'NC')}", flush=True)
 
-    args.outdir.mkdir(parents=True, exist_ok=True)
     rows, best, oof_rows, timing = [], {}, [], {}
     for task, (y, names) in tasks.items():
         scoring = "roc_auc" if task == "binary" else "roc_auc_ovr"
-        for name, (est, grid) in models_and_grids().items():
+        for name, (est, grid) in models.items():
             t0 = time.time()
             for k, (tr, te) in enumerate(outer):
                 inner = StratifiedKFold(3, shuffle=True, random_state=SEED)
                 gs = GridSearchCV(clone(est), grid, scoring=scoring, cv=inner,
                                   n_jobs=args.jobs, refit=True)
-                gs.fit(X[tr], y[tr])
-                proba = gs.predict_proba(X[te])
+                Xk = X[:, cols[k]]
+                gs.fit(Xk[tr], y[tr])
+                proba = gs.predict_proba(Xk[te])
                 pred = proba.argmax(axis=1)
                 m = fold_metrics(task, y[te], pred, proba)
                 rows.append({"task": task, "model": name, "fold": k + 1, **m})
@@ -159,12 +199,15 @@ def run(args):
     summary.reset_index().to_csv(args.outdir / "benchmark_summary.csv", index=False)
     (args.outdir / "benchmark_best_params.json").write_text(json.dumps(best, indent=1))
     (args.outdir / "benchmark_provenance.json").write_text(json.dumps({
-        "input": str(args.input), "n_samples": int(len(df)), "n_genera": int(X.shape[1]),
+        "input": str(args.input), "n_samples": int(len(df)),
+        "subset_projects": args.subset, "n_genera_per_fold": [int(len(c)) for c in cols],
+        "feature_selection": str(args.fold_features or args.features or "none"),
+        "min_methods": args.min_methods if (args.fold_features or args.features) else None,
         "class_counts": df["Diagnosis_provisional"].value_counts().to_dict(),
         "seed": SEED, "outer_cv": "StratifiedKFold(5) on diagnosis x dataset",
         "inner_cv": "StratifiedKFold(3), GridSearchCV scoring AUROC",
         "features": "relative abundance, log10(x + 1e-6); StandardScaler for LR",
-        "grids": {n: g for n, (_, g) in models_and_grids().items()},
+        "grids": {n: g for n, (_, g) in models.items()},
         "seconds": timing, "jobs": args.jobs,
         "versions": {"python": platform.python_version(), "sklearn": sklearn.__version__,
                      "xgboost": xgboost.__version__, "catboost": catboost.__version__,
@@ -172,11 +215,11 @@ def run(args):
     }, indent=1, default=str))
 
     if args.sheet:
-        write_sheet(args.sheet, folds)
+        write_sheet(args.sheet, folds, list(models))
     return folds
 
 
-def write_sheet(path: Path, folds: pd.DataFrame):
+def write_sheet(path: Path, folds: pd.DataFrame, models=MODELS):
     """Fill the professor's benchmark sheet: mean +/- SD over the 5 outer folds."""
     def cell(task, model, metric):
         v = folds[(folds.task == task) & (folds.model == model)][metric]
@@ -188,7 +231,7 @@ def write_sheet(path: Path, folds: pd.DataFrame):
         ["", ""] + METRICS + [""] + METRICS,
         [""] * 15,
     ]
-    for i, model in enumerate(MODELS):
+    for i, model in enumerate(models):
         lines.append(["Overall performance - 5-fold CV" if i == 0 else "", model]
                      + [cell("binary", model, m) for m in METRICS] + [""]
                      + [cell("3class", model, m) for m in METRICS])
@@ -201,4 +244,12 @@ if __name__ == "__main__":
     p.add_argument("--outdir", type=Path, default=Path("outputs/ml"))
     p.add_argument("--sheet", type=Path, help="benchmark sheet CSV to fill")
     p.add_argument("--jobs", type=int, default=os.cpu_count())
+    p.add_argument("--models", default=",".join(MODELS),
+                   help=f"comma list from {','.join(MODELS)},GBM (default: %(default)s)")
+    p.add_argument("--tasks", default="binary,3class")
+    p.add_argument("--subset", help="comma list of projects to keep (e.g. one population)")
+    p.add_argument("--features", type=Path, help="select_genera.R output: one genus selection for all folds")
+    p.add_argument("--fold-features", help="select_genera.R output per training fold, with {fold} in the path")
+    p.add_argument("--min-methods", type=int, default=7, help="genera chosen by >= this many methods")
+    p.add_argument("--folds-out", type=Path, help="only write the outer-fold assignment (for select_genera.R)")
     run(p.parse_args())

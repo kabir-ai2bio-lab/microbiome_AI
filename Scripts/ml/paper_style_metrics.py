@@ -62,6 +62,8 @@ rows = []
 for model, d in oof.groupby("model", sort=False):
     for group, keep in [("Overall", None)] + list(GROUPS.items()):
         g = d if keep is None else d[d.project.isin(keep)]
+        if g["true"].nunique() < 2:   # population not in this run (per-population models)
+            continue
         r = macro(g["true"].to_numpy(), g["pred"].to_numpy(),
                   g[[f"p_{c}" for c in CLASSES]].to_numpy(), np.random.default_rng(42))
         rows.append({"Group": group, "N": len(g), "Model": model, **r})

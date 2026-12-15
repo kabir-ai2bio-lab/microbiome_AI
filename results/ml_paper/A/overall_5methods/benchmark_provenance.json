@@ -1,0 +1,69 @@
+{
+ "input": "results/ml_paper/A/adjusted.csv",
+ "n_samples": 1635,
+ "subset_projects": null,
+ "n_genera_per_fold": [
+  98,
+  98,
+  98,
+  98,
+  98
+ ],
+ "feature_selection": "results/ml_paper/A/selection_all.csv",
+ "min_methods": 5,
+ "class_counts": {
+  "AD": 778,
+  "NC": 687,
+  "MCI": 170
+ },
+ "seed": 42,
+ "outer_cv": "StratifiedKFold(5) on diagnosis x dataset",
+ "inner_cv": "StratifiedKFold(3), GridSearchCV scoring AUROC",
+ "features": "relative abundance, log10(x + 1e-6); StandardScaler for LR",
+ "grids": {
+  "RF": {
+   "max_features": [
+    "sqrt",
+    0.1
+   ],
+   "min_samples_leaf": [
+    1,
+    3
+   ]
+  },
+  "GBM": {
+   "learning_rate": [
+    0.05,
+    0.1
+   ],
+   "max_depth": [
+    2,
+    3
+   ]
+  },
+  "XGBoost": {
+   "learning_rate": [
+    0.03,
+    0.1
+   ],
+   "max_depth": [
+    3,
+    6
+   ]
+  }
+ },
+ "seconds": {
+  "3class/RF": 16.3,
+  "3class/GBM": 57.0,
+  "3class/XGBoost": 60.6
+ },
+ "jobs": 16,
+ "versions": {
+  "python": "3.12.16",
+  "sklearn": "1.9.1",
+  "xgboost": "3.4.2",
+  "catboost": "1.2.10",
+  "numpy": "2.5.5",
+  "pandas": "3.1.1"
+ }
+}

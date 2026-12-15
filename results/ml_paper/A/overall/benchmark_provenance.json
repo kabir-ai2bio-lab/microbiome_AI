@@ -1,0 +1,109 @@
+{
+ "input": "results/ml_paper/A/adjusted.csv",
+ "n_samples": 1635,
+ "subset_projects": null,
+ "n_genera_per_fold": [
+  46,
+  46,
+  46,
+  46,
+  46
+ ],
+ "feature_selection": "results/ml_paper/A/selection_all.csv",
+ "min_methods": 7,
+ "class_counts": {
+  "AD": 778,
+  "NC": 687,
+  "MCI": 170
+ },
+ "seed": 42,
+ "outer_cv": "StratifiedKFold(5) on diagnosis x dataset",
+ "inner_cv": "StratifiedKFold(3), GridSearchCV scoring AUROC",
+ "features": "relative abundance, log10(x + 1e-6); StandardScaler for LR",
+ "grids": {
+  "LR": {
+   "logisticregression__C": [
+    0.001,
+    0.01,
+    0.1,
+    1.0
+   ]
+  },
+  "DT": {
+   "max_depth": [
+    3,
+    5,
+    8,
+    null
+   ],
+   "min_samples_leaf": [
+    1,
+    5,
+    10
+   ]
+  },
+  "RF": {
+   "max_features": [
+    "sqrt",
+    0.1
+   ],
+   "min_samples_leaf": [
+    1,
+    3
+   ]
+  },
+  "GBM": {
+   "learning_rate": [
+    0.05,
+    0.1
+   ],
+   "max_depth": [
+    2,
+    3
+   ]
+  },
+  "XGBoost": {
+   "learning_rate": [
+    0.03,
+    0.1
+   ],
+   "max_depth": [
+    3,
+    6
+   ]
+  },
+  "CatBoost": {
+   "learning_rate": [
+    0.03,
+    0.1
+   ],
+   "depth": [
+    4,
+    6
+   ]
+  }
+ },
+ "seconds": {
+  "binary/LR": 3.5,
+  "binary/DT": 0.5,
+  "binary/RF": 11.4,
+  "binary/GBM": 12.9,
+  "binary/XGBoost": 11.7,
+  "binary/CatBoost": 69.7,
+  "3class/LR": 0.4,
+  "3class/DT": 0.4,
+  "3class/RF": 10.6,
+  "3class/GBM": 36.8,
+  "3class/XGBoost": 33.3,
+  "3class/CatBoost": 234.1
+ },
+ "jobs": 16,
+ "versions": {
+  "python": "3.12.16",
+  "sklearn": "1.9.1",
+  "xgboost": "3.4.2",
+  "catboost": "1.2.10",
+  "numpy": "2.5.5",
+  "pandas": "3.1.1"
+ }
+}

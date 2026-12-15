@@ -1,0 +1,17 @@
+# R environment for Scripts/ml/mmuphin_correct.R and select_genera.R
+# (microbiomeMarker 1.4.0 as in Wang et al. 2026; MMUPHin is then upgraded to the paper's 1.20.0)
+#   mamba env create -f envs/r_ml.yml && conda activate rml
+#   wget https://bioconductor.org/packages/3.20/bioc/src/contrib/MMUPHin_1.20.0.tar.gz
+#   R CMD INSTALL MMUPHin_1.20.0.tar.gz
+name: rml
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - r-base=4.2
+  - bioconductor-microbiomemarker=1.4.0
+  - bioconductor-mmuphin=1.12.0
+  - r-vegan
+  - r-ape
+  - r-optparse
+  - wget

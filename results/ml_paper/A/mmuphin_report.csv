@@ -1,0 +1,2 @@
+"covariate","batch","n_samples","n_genera","R2_before","p_before","R2_after","p_after","mmuphin","vegan"
+"Diagnosis_provisional","Project",1635,348,0.182962082798968,0.001,0.0427725350093818,0.001,"1.20.0","2.6.6.1"
