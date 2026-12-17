@@ -90,7 +90,7 @@ A genus is kept only if **all seven** agree.
 
 ### Part 5: train and test the models
 
-We use 6 common machine-learning models:
+We use 6 common machine-learning models, plus one new pretrained model:
 
 | Model | In simple words |
 |---|---|
@@ -100,6 +100,7 @@ We use 6 common machine-learning models:
 | GBM (gradient boosting) | trees built one after another, each fixing the last one's mistakes |
 | XGBoost | a faster, stronger version of GBM |
 | CatBoost | another strong version of GBM |
+| **TabPFN** (v2 and 3.5) | a model already trained on millions of made-up tables; it predicts right away, without training or tuning on our data |
 
 Two tasks:
 
@@ -115,6 +116,9 @@ Other details:
 * **Class weights:** there are few MCI people (170), so mistakes on them count more.
   Otherwise the model would just ignore MCI.
 * **Settings:** each model's settings (e.g. tree depth) are tuned only on the training groups.
+  TabPFN uses its default settings (nothing to tune).
+* **Same test for all:** every model, TabPFN included, sees exactly the same 5 groups and the
+  same bacteria, so the scores can be compared directly.
 
 ---
 
@@ -157,8 +161,10 @@ is. In version 3 the test people are kept completely out of the selection.
 | DT | 0.671 | 0.653 | 0.626 |
 | RF | 0.843 | 0.814 | 0.814 |
 | GBM | – | 0.777 | 0.772 |
-| XGBoost | **0.847** | 0.808 | 0.801 |
-| CatBoost | 0.839 | **0.814** | **0.815** |
+| XGBoost | 0.847 | 0.808 | 0.801 |
+| CatBoost | 0.839 | 0.814 | 0.815 |
+| TabPFN-v2 | 0.815 | 0.808 | 0.790 |
+| TabPFN-3.5 | **0.864** | **0.848** | **0.835** |
 
 ### 3-class task: AD vs MCI vs NC, AUROC
 
@@ -166,15 +172,18 @@ is. In version 3 the test people are kept completely out of the selection.
 |---|---|---|---|
 | LR | 0.780 | 0.742 | 0.717 |
 | DT | 0.688 | 0.654 | 0.652 |
-| RF | 0.855 | 0.823 | **0.809** |
+| RF | 0.855 | 0.823 | 0.809 |
 | GBM | – | 0.805 | 0.770 |
-| XGBoost | **0.861** | **0.826** | 0.803 |
+| XGBoost | 0.861 | 0.826 | 0.803 |
 | CatBoost | 0.853 | 0.817 | 0.799 |
+| TabPFN-v2 | 0.842 | 0.809 | 0.784 |
+| TabPFN-3.5 | **0.879** | **0.844** | **0.827** |
 
 All six scores for every model and version are in the result tables listed in section 7.
 
 **What this means:**
-* The tree-based models (RF, XGBoost, CatBoost) are clearly the best; single decision trees are the weakest.
+* **TabPFN-3.5 is the best model everywhere**, without any tuning (more below).
+* Of the classic models, the tree-based ones (RF, XGBoost, CatBoost) are the best; single decision trees are the weakest.
 * Telling sick from healthy works well (AUROC about **0.81**, "good").
 * Telling AD, MCI and NC apart is harder. AD and NC are recognised quite well, but
   **MCI is often confused** with the other two groups, because there are few MCI people and they
@@ -230,14 +239,17 @@ The paper reports the 3-class task with RF, GBM and XGBoost.
 | XGBoost | Paper | 0.672 | 0.721 | 0.518 | 0.549 | 0.744 (0.725–0.765) |
 | | Ours, paper's method | 0.555 | 0.813 | 0.596 | 0.564 | 0.825 (0.808–0.841) |
 | | Ours, fair version | 0.536 | 0.810 | 0.565 | 0.539 | 0.802 (0.784–0.819) |
+| TabPFN-3.5 | (not in paper) | | | | | |
+| | Ours, paper's method | 0.651 | 0.827 | 0.610 | 0.578 | **0.843 (0.827–0.858)** |
+| | Ours, fair version | 0.628 | 0.815 | 0.595 | 0.552 | 0.826 (0.809–0.841) |
 
 ### By population (AUC, one model per population, paper's method)
 
-| Population | People (paper / ours) | RF paper | RF ours | GBM paper | GBM ours | XGBoost paper | XGBoost ours |
-|---|---|---|---|---|---|---|---|
-| Chinese | 1,180 / 1,115 | 0.826 | 0.886 | 0.772 | 0.853 | 0.803 | 0.885 |
-| Turkish + Kazakh | 209 / 209 | 0.770 | 0.740 | 0.747 | 0.719 | 0.729 | 0.729 |
-| American + Canadian | 311 / 311 | 0.628 | 0.633 | 0.575 | 0.579 | 0.568 | 0.607 |
+| Population | People (paper / ours) | RF paper | RF ours | GBM paper | GBM ours | XGBoost paper | XGBoost ours | TabPFN-3.5 ours |
+|---|---|---|---|---|---|---|---|---|
+| Chinese | 1,180 / 1,115 | 0.826 | 0.886 | 0.772 | 0.853 | 0.803 | 0.885 | **0.908** |
+| Turkish + Kazakh | 209 / 209 | 0.770 | 0.740 | 0.747 | 0.719 | 0.729 | 0.729 | 0.745 |
+| American + Canadian | 311 / 311 | 0.628 | 0.633 | 0.575 | 0.579 | 0.568 | 0.607 | **0.642** |
 
 ### Extra check from the paper (bacteria picked by at least 5 of the 7 tests)
 
@@ -263,10 +275,16 @@ The paper reports the 3-class task with RF, GBM and XGBoost.
 * **Software details differ slightly:** the paper used R for the models; we use Python with the
   same model types and class weights.
 
+**What we add beyond the paper:**
+* A **fair version** that keeps the test people out of the bacteria selection.
+* **TabPFN-3.5**, a pretrained model the paper did not test. It beats every model of the paper
+  and our own tree models, in all versions, and finds MCI better (3-class balanced accuracy
+  0.65 vs about 0.56), with no tuning.
+
 **Bottom line:** we reproduce the paper's main findings from raw public data with open code.
 With a stricter, fairer test, the performance drops only a little, so the link between gut
 bacteria and Alzheimer's in these data is real. Separating MCI from the other groups remains
-the hardest part.
+the hardest part; TabPFN-3.5 improves it the most.
 
 ---
 
@@ -278,6 +296,10 @@ the hardest part.
 * All results are from cross-validation inside these studies. A test on a completely new study
   (train on some studies, test on another) would show how well the models work for new hospitals.
 * Diagnoses come from the original studies; for two studies we took them from the papers' supplements.
+* TabPFN-3.5 needs a free Prior Labs account (license + token) to download its weights; it still
+  runs entirely on our own computer. TabPFN-v2 is fully open.
+* The TabPFN one-model-per-population results use the paper's method (genus selection on all
+  people); a fair per-population version is not done yet.
 
 ---
 
@@ -297,8 +319,10 @@ the hardest part.
 | Professor's table with every model incl. TabPFN | `results/tabpfn/benchmark_sheet_with_TabPFN.csv` |
 | Model code | `Scripts/ml/` |
 
-To rerun all machine-learning steps (about 1 hour on a 16-core PC):
+To rerun all machine-learning steps (about 1 hour on a 16-core PC, then about 1.5 hours for
+TabPFN on a graphics card; most of that is TabPFN-v2, while 3.5 needs about 10 minutes):
 
 ```bash
 bash Scripts/ml/run_paper_method.sh results/merged/merged_genus_counts_filtered.csv results/ml_paper
+bash Scripts/ml/run_tabpfn.sh cuda v2 v3.5        # see the README for the TabPFN install and token
 ```
