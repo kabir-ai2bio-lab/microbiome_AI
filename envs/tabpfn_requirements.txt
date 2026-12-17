@@ -1,0 +1,11 @@
+# TabPFN environment used for results/tabpfn (Python 3.14, NVIDIA RTX 3080 10 GB, CUDA 12.8).
+#   python -m venv tabpfn_venv && tabpfn_venv/bin/pip install -r envs/tabpfn_requirements.txt \
+#       --extra-index-url https://download.pytorch.org/whl/cu128
+# For CPU only, drop the extra index (CPU is ~10x slower for TabPFN-v2 on 348 genera).
+torch==2.11.0
+tabpfn==10.5.0
+scikit-learn==1.8.0
+scipy==1.18.1
+pandas==3.1.2
+xgboost==3.4.1
+catboost==1.2.10
