@@ -502,6 +502,52 @@ It takes about 35 minutes on 16 threads.
 The full tables (all models, both tasks, all metrics) are in `results/ml_paper/`, and the
 comparison is explained in plain language in [OVERVIEW.md](OVERVIEW.md).
 
+### TabPFN (a pretrained model for tables)
+
+[TabPFN](https://github.com/PriorLabs/TabPFN) is a transformer pretrained on millions of synthetic
+tables. It predicts a new table in one forward pass, with no training or tuning on our data.
+`Scripts/ml/tabpfn_benchmark.py` runs it on **the same 5 outer folds and features** as the other
+models (`balance_probabilities=True`, package defaults otherwise), for TabPFN-v2 (open weights) and
+TabPFN-3.5 (needs a free Prior Labs account and `TABPFN_TOKEN`; everything runs locally).
+
+```bash
+pip install -r envs/tabpfn_requirements.txt --extra-index-url https://download.pytorch.org/whl/cu128
+export TABPFN_TOKEN=...                   # only for v2.5 and newer; never commit it
+bash Scripts/ml/run_tabpfn.sh cuda v2 v3.5
+```
+
+On an RTX 3080, TabPFN-3.5 takes about 1 minute per task with 348 genera; TabPFN-v2 about 9 minutes.
+
+AUROC (mean of the 5 folds), best tree model vs TabPFN:
+
+| Version | Binary: best tree / v2 / 3.5 | 3-class: best tree / v2 / 3.5 | 3-class bal. acc: best tree / 3.5 |
+|---|---|---|---|
+| 1. No correction (348 genera) | 0.847 / 0.815 / **0.864** | 0.861 / 0.842 / **0.879** | 0.581 / **0.715** |
+| 2. Paper's method (MMUPHin + 46 genera) | 0.814 / 0.808 / **0.848** | 0.826 / 0.809 / **0.844** | 0.558 / **0.651** |
+| 3. Leakage-free (MMUPHin + 35–38 genera per fold) | 0.815 / 0.790 / **0.835** | 0.809 / 0.784 / **0.827** | 0.547 / **0.628** |
+
+Paper-style comparison (3-class, macro, 95% bootstrap CI of the AUC):
+
+| | Sens | Spec | PPV | NPV | F1 | AUC (95% CI) |
+|---|---|---|---|---|---|---|
+| Paper RF | 0.705 | 0.728 | 0.545 | 0.840 | 0.575 | 0.773 (0.754–0.794) |
+| RF, paper's method | 0.535 | 0.813 | 0.595 | 0.822 | 0.534 | 0.822 (0.805–0.838) |
+| TabPFN-3.5, paper's method | 0.651 | 0.827 | 0.610 | 0.808 | 0.578 | 0.843 (0.827–0.858) |
+| TabPFN-3.5, leakage-free | 0.628 | 0.815 | 0.595 | 0.796 | 0.552 | 0.826 (0.809–0.841) |
+
+One model per population (3-class AUC, paper's method): Chinese — paper RF 0.826, our RF 0.886,
+TabPFN-3.5 **0.908** (0.893–0.921); Turkish + Kazakh — 0.770, 0.740, 0.745 (0.698–0.791);
+American + Canadian — 0.628, 0.633, 0.642 (0.592–0.687). TabPFN-v2: 0.883 / 0.722 / 0.607.
+
+Extra checks (AUROC binary / 3-class): TabPFN-3.5 on all 348 genera after MMUPHin, without genus
+selection, 0.846 / 0.854 (vs 0.848 / 0.844 with the 46 genera); on raw relative abundance without
+the log transform, 0.854 / 0.875 (vs 0.864 / 0.879 with it).
+
+**In short:** TabPFN-3.5 has the best AUROC in every version and a much better 3-class balanced
+accuracy (it finds more MCI), with no tuning. The older TabPFN-v2 is slightly below the tree
+models. All tables are in `results/tabpfn/`; the professor's sheet with every model is
+`results/tabpfn/benchmark_sheet_with_TabPFN.csv`.
+
 ## 7. Adding a new dataset
 
 Copy the config of a similar dataset (same read layout and primers) to

@@ -1,0 +1,33 @@
+{
+ "model": "TabPFN-v3.5",
+ "input": "results/ml_paper/A/adjusted.csv",
+ "n_samples": 311,
+ "subset_projects": "PRJEB51982,PRJNA801673,PRJNA770746,PRJEB86129",
+ "n_genera_per_fold": [
+  46,
+  46,
+  46,
+  46,
+  46
+ ],
+ "feature_selection": "results/ml_paper/A/selection_all.csv",
+ "min_methods": 7,
+ "features": "relative abundance, log10(x + 1e-6)",
+ "outer_cv": "StratifiedKFold(5) on diagnosis x dataset, seed 42 (same folds as benchmark_models.py)",
+ "tabpfn_settings": {
+  "version": "v3.5",
+  "balance_probabilities": true,
+  "random_state": 42,
+  "other": "package defaults, no tuning"
+ },
+ "seconds": {
+  "3class": 3.5
+ },
+ "device": "cuda",
+ "threads": 16,
+ "versions": {
+  "python": "3.14.10",
+  "tabpfn": "10.5.0",
+  "torch": "2.11.0+cu128"
+ }
+}

@@ -186,6 +186,31 @@ All six scores for every model and version are in the result tables listed in se
 * The fair version is only slightly lower than the paper's method (RF 3-class 0.823 → 0.809).
   So the paper's results are a bit optimistic, but **the bacterial signal is real**.
 
+### New: TabPFN, a "pretrained" model for tables
+
+The models above learn from our data from scratch and need their settings tuned.
+**TabPFN** is different: it was trained beforehand on millions of made-up tables, so it can
+predict a new table right away, with **no training and no tuning**. We tested the open version
+(TabPFN-v2) and the newest one (TabPFN-3.5), on exactly the same groups and the same bacteria as
+the other models. Everything ran on our own computer (graphics card); no data were uploaded.
+
+| AUROC | Best tree model | TabPFN-v2 | TabPFN-3.5 |
+|---|---|---|---|
+| Binary, 1. No correction | 0.847 | 0.815 | **0.864** |
+| Binary, 2. Paper's method | 0.814 | 0.808 | **0.848** |
+| Binary, 3. Fair version | 0.815 | 0.790 | **0.835** |
+| 3-class, 1. No correction | 0.861 | 0.842 | **0.879** |
+| 3-class, 2. Paper's method | 0.826 | 0.809 | **0.844** |
+| 3-class, 3. Fair version | 0.809 | 0.784 | **0.827** |
+
+* **TabPFN-3.5 is the best model in every version**, without any tuning.
+* It finds MCI much better: 3-class balanced accuracy 0.65 vs about 0.56 for the tree models
+  (paper's method), 0.63 vs 0.55 (fair version).
+* By population (3-class AUC, paper's method): Chinese **0.908** (paper 0.826), Turkish + Kazakh
+  0.745 (paper 0.770), American + Canadian 0.642 (paper 0.628).
+* It does not need the 7-test bacteria selection: with all 348 genera it scores about the same.
+* The older TabPFN-v2 is slightly below the tree models.
+
 ---
 
 ## 5. Comparison with the paper
@@ -268,6 +293,8 @@ the hardest part.
 | Version 3 results (fair version) | `results/ml_paper/B/` |
 | Filled benchmark tables (all six scores, mean ± spread) | `results/ml/benchmark_sheet.csv`, `results/ml_paper/A/overall/benchmark_sheet.csv`, `results/ml_paper/B/overall/benchmark_sheet.csv` |
 | Paper-style tables (by population) | `results/ml_paper/*/*/paper_style_metrics.csv` |
+| TabPFN results (all versions, by population, extra checks) | `results/tabpfn/` |
+| Professor's table with every model incl. TabPFN | `results/tabpfn/benchmark_sheet_with_TabPFN.csv` |
 | Model code | `Scripts/ml/` |
 
 To rerun all machine-learning steps (about 1 hour on a 16-core PC):
