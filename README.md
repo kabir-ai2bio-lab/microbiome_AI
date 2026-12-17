@@ -31,6 +31,9 @@ Scripts/ml/
   mmuphin_correct.R            ← MMUPHin batch correction + adonis check (paper: MMUPHin 1.20.0)
   select_genera.R              ← 7 microbiomeMarker methods → candidate genera (paper: 1.4.0)
   run_paper_method.sh          ← the paper's ML method (A) and a leakage-free version (B), end to end
+  tabpfn_benchmark.py          ← TabPFN (pretrained model for tables) on the same folds as the other models
+  run_tabpfn.sh                ← all TabPFN runs (v2 and 3.5) + the combined table
+  combine_sheets.py            ← the benchmark table with every model, mean ± SD
 configs/                       ← one YAML per dataset (16 files: PRJNA734525 has two sequencing batches)
 labels/                        ← diagnosis labels you supply for the 3 datasets without labels in NCBI
 envs/
@@ -38,11 +41,13 @@ envs/
   windows/setup_wsl.ps1        ← Windows: creates the Linux environment, then installs
   ml.yml                       ← conda environment for Scripts/ml/ (Python)
   r_ml.yml                     ← conda environment for the R scripts in Scripts/ml/
+  tabpfn_requirements.txt      ← pip packages for TabPFN (GPU)
 docs/16S_PREPROCESSING.md      ← technical reference: steps, options, troubleshooting
 results/<dataset>/full/        ← finished results of all 14 labelled datasets (section 6)
 results/merged/                ← the 14 datasets merged into one matrix (1,635 samples)
 results/ml/                    ← machine-learning benchmark on the merged matrix (no batch correction)
 results/ml_paper/              ← the paper's method (A) and the leakage-free version (B)
+results/tabpfn/                ← TabPFN v2 and 3.5 results; benchmark_sheet_with_TabPFN.csv has every model
 OVERVIEW.md                    ← plain-language summary of the project, results and paper comparison
 ```
 
@@ -449,7 +454,7 @@ and per fold in `benchmark_folds.csv`; every sample's out-of-fold prediction is 
 **Read with care.** The control row predicts the label from the study a sample comes from, with no
 microbiome data. For the binary task the models are far above it (AUROC 0.84 vs 0.62), but for
 3-class the study alone already reaches balanced accuracy 0.58 and AUROC 0.72, because MCI
-samples come from only 4 studies. Part of the 3-class performance is therefore recognising the
+samples come from only 6 studies. Part of the 3-class performance is therefore recognising the
 study, not the disease.
 
 **Comparison with Wang et al. 2026, Table 2** (3-class, macro; `paper_style_metrics.csv`):
@@ -590,5 +595,8 @@ run the dry run and look at `pre_dada2_qc.csv` and `figaro/` before the full run
 * DADA2 retention is lowest for PRJNA633959 (median 49%) and PRJNA734525_batch1 (52.7%); every
   sample is still above the 20% QC gate.
 * Genus assignment uses a permissive 90% VSEARCH identity.
-* Cross-study batch correction (MMUPHin in the paper) is not included yet, so treat
-  single-dataset p-values and AUCs as exploratory.
+* The per-dataset analysis reports (`analyze_genus.py`) use no batch correction, so treat their
+  p-values and AUCs as exploratory. The merged-matrix ML includes MMUPHin (`results/ml_paper/`,
+  `results/tabpfn/`).
+* All ML results are 5-fold cross-validation within the 14 studies; a leave-one-study-out test
+  (does a model work on a new study?) is not done yet.
